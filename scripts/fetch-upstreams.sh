@@ -33,11 +33,14 @@ if [ ! -d "$UPSTREAM_DIR/xf86-video-savage" ]; then
         "$UPSTREAM_DIR/xf86-video-savage"
 fi
 
-echo "==> 4/4: Fetching NetBSD 11 src tree (shallow clone)..."
+echo "==> 4/4: Fetching NetBSD 11 src tree (fast sparse clone of drm2/i386/compat_linux)..."
 if [ ! -d "$UPSTREAM_DIR/netbsd-src" ]; then
-    git clone --depth 1 --branch netbsd-11 \
+    git clone --depth 1 --filter=blob:none --sparse --branch netbsd-11 \
         https://github.com/NetBSD/src.git \
         "$UPSTREAM_DIR/netbsd-src"
+    (cd "$UPSTREAM_DIR/netbsd-src" && \
+        git sparse-checkout set sys/external/bsd/drm2 sys/arch/i386/conf sys/compat/linux sys/conf)
+    echo "    Note: Run 'git -C $UPSTREAM_DIR/netbsd-src sparse-checkout disable' to expand full tree for build.sh."
 fi
 
 echo "Done! All upstreams are in: $UPSTREAM_DIR"

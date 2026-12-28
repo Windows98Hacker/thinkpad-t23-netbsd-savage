@@ -7,9 +7,7 @@ include "arch/i386/conf/GENERIC"
 
 ident "SAVAGE_T23-$Revision: 1.0 $"
 
-# Ensure legacy DRI1/UMS savage driver and generic VGA/genfb don't steal BARs
-no savagedrm*	at drm?
-
+# Note: legacy savagedrm* at drm? is already disabled in i386 GENERIC.
 # Keep AGP enabled for Intel 830MP chipset on ThinkPad T23
 agp*		at pchb?
 

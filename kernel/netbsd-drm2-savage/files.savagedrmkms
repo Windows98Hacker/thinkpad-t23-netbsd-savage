@@ -8,12 +8,14 @@ define	savagefbbus	{}
 device	savagedrmkms: drmkms, drmkms_pci, savagefbbus
 attach	savagedrmkms at pci
 
-device	savagedrmkmsfb: drmfb, drmfb_pci, wsemuldisplaydev
+device	savagedrmkmsfb: savagefbbus, drmfb, drmfb_pci, wsemuldisplaydev
 attach	savagedrmkmsfb at savagefbbus
 
+makeoptions	savagedrmkms	"CPPFLAGS.savagedrmkms"+="${CPPFLAGS.drmkms}"
 makeoptions	savagedrmkms	"CPPFLAGS.savagedrmkms"+="-I$S/external/bsd/drm2/savage"
 makeoptions	savagedrmkms	"CPPFLAGS.savagedrmkms"+="-I$S/external/bsd/drm2/savage/include"
 makeoptions	savagedrmkms	"CWARNFLAGS.savagedrmkms"+="-Wno-missing-field-initializers"
+makeoptions	savagedrmkmsfb	"CPPFLAGS.savagedrmkmsfb"+="${CPPFLAGS.savagedrmkms}"
 
 file	external/bsd/drm2/savage/savage_pci.c			savagedrmkms
 file	external/bsd/drm2/savage/savage_drv.c			savagedrmkms
