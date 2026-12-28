@@ -1,0 +1,45 @@
+; Drop-in Unreal.ini snippet for Unreal Gold (Linux port) on IBM ThinkPad T23
+; GPU: S3 SuperSavage IX/C (16 MiB VRAM, OpenGL 1.2, 2 TMUs, hardware S3TC)
+;
+; Merge [Engine.Engine] and [OpenGLDrv.OpenGLRenderDevice] into your
+; Unreal Gold System/Unreal.ini (or ~/.loki/unreal/System/Unreal.ini).
+
+[Engine.Engine]
+GameRenderDevice=OpenGLDrv.OpenGLRenderDevice
+WindowedRenderDevice=OpenGLDrv.OpenGLRenderDevice
+RenderDevice=OpenGLDrv.OpenGLRenderDevice
+; Baseline fallback while bringing up OpenGL:
+;GameRenderDevice=SoftDrv.SoftwareRenderDevice
+
+[SDLDrv.SDLClient]
+WindowedViewportX=640
+WindowedViewportY=480
+WindowedColorBits=16
+FullscreenViewportX=800
+FullscreenViewportY=600
+FullscreenColorBits=16
+StartupFullscreen=True
+
+[OpenGLDrv.OpenGLRenderDevice]
+; 16-bit color saves ~50% VRAM & fillrate on 16 MiB SuperSavage IX/C
+ColorDepth=16
+UseS3TC=True
+UseMultiTexture=True
+UsePalette=True
+UseTNT=False
+UseTrilinear=False
+UseAnisotropy=False
+MaxAnisotropy=0
+DetailTextures=False
+VolumetricLighting=False
+ShinySurfaces=True
+Coronas=True
+HighDetailActors=True
+UseZTrick=False
+SwapInterval=0
+RefreshRate=60
+MaxTMUnits=2
+LODBias=0.000000
+GammaOffset=0.000000
+DescFlags=0
+Description=S3 SuperSavage IX/C (NetBSD 11.1 Mesa Amber DRI2)

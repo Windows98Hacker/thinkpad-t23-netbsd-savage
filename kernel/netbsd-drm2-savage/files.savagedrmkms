@@ -1,0 +1,24 @@
+# NetBSD 11 sys/external/bsd/drm2/savage/files.savagedrmkms
+#
+# Drop-in config(1) specification for the S3 SuperSavage / Savage4 DRM/KMS
+# driver targeting NetBSD 11.1 (Linux 5.6 drm2 API baseline).
+
+define	savagefbbus	{}
+
+device	savagedrmkms: drmkms, drmkms_pci, savagefbbus
+attach	savagedrmkms at pci
+
+device	savagedrmkmsfb: drmfb, drmfb_pci, wsemuldisplaydev
+attach	savagedrmkmsfb at savagefbbus
+
+makeoptions	savagedrmkms	"CPPFLAGS.savagedrmkms"+="-I$S/external/bsd/drm2/savage"
+makeoptions	savagedrmkms	"CPPFLAGS.savagedrmkms"+="-I$S/external/bsd/drm2/savage/include"
+makeoptions	savagedrmkms	"CWARNFLAGS.savagedrmkms"+="-Wno-missing-field-initializers"
+
+file	external/bsd/drm2/savage/savage_pci.c			savagedrmkms
+file	external/bsd/drm2/savage/savage_drv.c			savagedrmkms
+file	external/bsd/drm2/savage/savage_gem.c			savagedrmkms
+file	external/bsd/drm2/savage/savage_kms.c			savagedrmkms
+file	external/bsd/drm2/savage/savage_cmdbuf_validate.c	savagedrmkms
+file	external/bsd/drm2/savage/savage_cmdbuf.c		savagedrmkms
+file	external/bsd/drm2/savage/savage_fb.c			savagedrmkmsfb

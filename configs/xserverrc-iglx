@@ -1,0 +1,9 @@
+#!/bin/sh
+# Place at ~/.xserverrc (or configure xdm/Xservers with +iglx)
+#
+# X.Org 21.1 disables indirect GLX by default. Phase 1 uses AIGLX (+iglx)
+# so the Linux i386 Unreal Gold binary under NetBSD compat_linux renders via
+# the native NetBSD accelerated savage_dri.so without needing Linux-side DRM
+# ioctl translation yet.
+
+exec /usr/X11R7/bin/Xorg +iglx -nolisten tcp "$@"

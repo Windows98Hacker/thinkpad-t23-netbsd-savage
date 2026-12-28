@@ -1,0 +1,82 @@
+diff --git a/include/pci_ids/pci_id_driver_map.h b/include/pci_ids/pci_id_driver_map.h
+index 0000000..1111111 100644
+--- a/include/pci_ids/pci_id_driver_map.h
++++ b/include/pci_ids/pci_id_driver_map.h
+@@ -60,6 +60,12 @@ static const int r200_chip_ids[] = {
+ #undef CHIPSET
+ };
+ 
++static const int savage_chip_ids[] = {
++#define CHIPSET(chip, name, family) chip,
++#include "pci_ids/savage_pci_ids.h"
++#undef CHIPSET
++};
++
+ static const struct {
+    int vendor_id;
+    const char *driver;
+@@ -70,6 +76,7 @@ static const struct {
+    { 0x1002, "r200", r200_chip_ids, ARRAY_SIZE(r200_chip_ids) },
+    { 0x10de, "nouveau_vieux", NULL, -1 },
++   { 0x5333, "savage", savage_chip_ids, ARRAY_SIZE(savage_chip_ids) },
+    { 0x0000, NULL, NULL, 0 },
+ };
+diff --git a/include/pci_ids/savage_pci_ids.h b/include/pci_ids/savage_pci_ids.h
+new file mode 100644
+index 0000000..2222222
+--- /dev/null
++++ b/include/pci_ids/savage_pci_ids.h
+@@ -0,0 +1,17 @@
++/* S3 Savage4 / SuperSavage PCI IDs for Mesa Amber DRI loader */
++CHIPSET(0x8a22, SAVAGE4,       "S3 Savage4")
++CHIPSET(0x8a23, SAVAGE4_PRO,   "S3 Savage4 Pro")
++CHIPSET(0x8c10, SAVAGE_MX_MV,  "S3 Savage/MX-MV")
++CHIPSET(0x8c11, SAVAGE_MX,     "S3 Savage/MX")
++CHIPSET(0x8c12, SAVAGE_IX_MV,  "S3 Savage/IX-MV")
++CHIPSET(0x8c13, SAVAGE_IX,     "S3 Savage/IX")
++CHIPSET(0x8c22, SUPERSAVAGE,   "S3 SuperSavage/MX 128")
++CHIPSET(0x8c24, SUPERSAVAGE,   "S3 SuperSavage/MX 64")
++CHIPSET(0x8c26, SUPERSAVAGE,   "S3 SuperSavage/MX 64C")
++CHIPSET(0x8c2a, SUPERSAVAGE,   "S3 SuperSavage/IX 128 SDR")
++CHIPSET(0x8c2b, SUPERSAVAGE,   "S3 SuperSavage/IX 128 DDR")
++CHIPSET(0x8c2c, SUPERSAVAGE,   "S3 SuperSavage/IX 64 SDR")
++CHIPSET(0x8c2d, SUPERSAVAGE,   "S3 SuperSavage/IX 64 DDR")
++CHIPSET(0x8c2e, SUPERSAVAGE,   "S3 SuperSavage/IXC 64 SDR (ThinkPad T23)")
++CHIPSET(0x8c2f, SUPERSAVAGE,   "S3 SuperSavage/IXC 64 DDR")
++CHIPSET(0x8d01, TWISTER,       "S3 Twister")
++CHIPSET(0x8d02, TWISTER_K,     "S3 Twister K")
+diff --git a/meson_options.txt b/meson_options.txt
+index 0000000..3333333 100644
+--- a/meson_options.txt
++++ b/meson_options.txt
+@@ -60,7 +60,7 @@ option(
+   'dri-drivers',
+   type : 'array',
+   value : ['auto'],
+-  choices : ['auto', 'i915', 'i965', 'r100', 'r200', 'nouveau', 'swrast'],
++  choices : ['auto', 'i915', 'i965', 'r100', 'r200', 'nouveau', 'savage', 'swrast'],
+   description : 'List of dri drivers to build.'
+ )
+diff --git a/meson.build b/meson.build
+index 0000000..4444444 100644
+--- a/meson.build
++++ b/meson.build
+@@ -175,6 +175,7 @@ with_dri_r100 = _dri_drivers.contains('r100')
+ with_dri_r200 = _dri_drivers.contains('r200')
+ with_dri_nouveau = _dri_drivers.contains('nouveau')
++with_dri_savage = _dri_drivers.contains('savage')
+ with_dri_swrast = _dri_drivers.contains('swrast')
+diff --git a/src/mesa/drivers/dri/meson.build b/src/mesa/drivers/dri/meson.build
+index 0000000..5555555 100644
+--- a/src/mesa/drivers/dri/meson.build
++++ b/src/mesa/drivers/dri/meson.build
+@@ -35,6 +35,9 @@ endif
+ if with_dri_nouveau
+   subdir('nouveau')
+ endif
++if with_dri_savage
++  subdir('savage')
++endif
+ if with_dri_swrast
+   subdir('swrast')
+ endif

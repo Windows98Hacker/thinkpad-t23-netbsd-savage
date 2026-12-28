@@ -1,0 +1,27 @@
+# NetBSD 11.1 i386 kernel configuration for IBM ThinkPad T23
+# Target GPU: S3 SuperSavage IX/C (PCI 5333:8c2e, 16 MiB VRAM, AGP 4x)
+#
+# Place at: sys/arch/i386/conf/SAVAGE_T23
+
+include "arch/i386/conf/GENERIC"
+
+ident "SAVAGE_T23-$Revision: 1.0 $"
+
+# Ensure legacy DRI1/UMS savage driver and generic VGA/genfb don't steal BARs
+no savagedrm*	at drm?
+
+# Keep AGP enabled for Intel 830MP chipset on ThinkPad T23
+agp*		at pchb?
+
+# Enable modern DRM/KMS + GEM S3 Savage driver
+savagedrmkms*	at pci? dev ? function ?
+savagedrmkmsfb*	at savagefbbus?
+
+# Linux 32-bit binary emulation for Unreal Gold (Linux port)
+options 	COMPAT_LINUX
+options 	EXEC_ELF32
+
+# Helpful debugging options for Stage 1-4 hardware bring-up
+options 	DDB
+options 	DIAGNOSTIC
+#options 	DRM_DEBUG

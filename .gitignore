@@ -1,0 +1,13 @@
+# Build outputs and upstream checkouts
+upstream/
+build/
+*.o
+*.ko
+*.so
+*.so.*
+*.a
+*.rej
+*.orig
+*~
+.DS_Store
+tests/bin/
