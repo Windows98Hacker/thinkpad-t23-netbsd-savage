@@ -108,7 +108,7 @@ test_bufmgr_to_kernel_validator(void)
 	/* Emit full Unreal-style frame sequence: clear -> state -> tex -> tri -> wait */
 	assert(savage_batch_emit_fill_rect(&batch, color_bo, 800, 0, 0, 800, 600, 0x001f) == 0);
 	assert(savage_batch_emit_reg(&batch, SAVAGE_REG_ZBUFCTRL, 0x13) == 0);
-	assert(savage_batch_emit_reg_reloc(&batch, SAVAGE_REG_DESTADDR,
+	assert(savage_batch_emit_reg_reloc(&batch, SAVAGE_REG_DESTCTRL,
 	    color_bo, 0, SAVAGE_RELOC_TYPE_DEST_ADDR, 0) == 0);
 	assert(savage_batch_emit_reg_reloc(&batch, SAVAGE_REG_TEXADDR0,
 	    tex_bo, 0, SAVAGE_RELOC_TYPE_TEX_ADDR, 0) == 0);
@@ -134,21 +134,25 @@ test_bufmgr_to_kernel_validator(void)
 static void
 test_validator_rejects_malformed(void)
 {
-	/* 1. Disallowed privileged register (COB/ShadowStatus register 0x48c08) */
+	/* 1. Disallowed privileged BCI registers (CRI_BCI_Power=0x5f, CRI_PSCtrl=0xa0) */
 	uint32_t bad_reg[] = {
 		SAVAGE_PKT_HDR(SAVAGE_PKT_SET_REG, 0, 2),
-		SAVAGE_SHADOW_STATUS_ADDR,
+		SAVAGE_PRIV_REG_BCI_POWER,
 		0xdeadbeefu,
 	};
 	assert(savage_cmdbuf_validate(bad_reg, 3, NULL, 0) == EINVAL);
 
-	/* 2. Unaligned register address */
-	uint32_t unaligned_reg[] = {
+	/* 2. Disallowed display controller register (CRI_PSCtrl=0xa0) */
+	uint32_t bad_psctrl[] = {
 		SAVAGE_PKT_HDR(SAVAGE_PKT_SET_REG, 0, 2),
-		SAVAGE_REG_ZBUFCTRL + 1u,
+		SAVAGE_PRIV_REG_PSCTRL,
 		0x1u,
 	};
-	assert(savage_cmdbuf_validate(unaligned_reg, 3, NULL, 0) == EINVAL);
+	assert(savage_cmdbuf_validate(bad_psctrl, 3, NULL, 0) == EINVAL);
+
+	/* 2b. Verify exact Savage4 BCI_SetRegister & DrawPrim header encoding */
+	assert(savage_bci_set_reg_hdr(SAVAGE_REG_ZBUFCTRL, 1) == 0x96010032u);
+	assert(savage_bci_draw_prim_hdr(BCI_CMD_DRAW_TRILIST, 3) == 0x80030000u);
 
 	/* 3. Truncated packet payload */
 	uint32_t truncated[] = {

@@ -2,10 +2,8 @@
 /*
  * Pure-C command buffer validator for S3 SuperSavage / Savage4 DRM/KMS.
  *
- * Compiles cleanly both inside the NetBSD 11 kernel (savagedrmkms) AND as a
- * standalone host unit-test module so packet parsing, register whitelisting,
- * and relocation bounds checking can be rigorously verified before booting
- * on ThinkPad T23 hardware.
+ * Validates 8-bit BCI CtrlRegIdx register ranges (0x1d..0x39 3D engine and
+ * 0xdb..0xe5 2D clip/BD registers) matching Mesa 7.11.2 savage_bci.h.
  */
 
 #if defined(_KERNEL)
@@ -23,18 +21,14 @@
 #include <uapi/drm/savage_kms_drm.h>
 
 static bool
-savage_reg_allowed(uint32_t reg_addr)
+savage_reg_allowed(uint32_t reg_idx)
 {
-	/* Must be 4-byte aligned */
-	if ((reg_addr & 0x3u) != 0)
-		return false;
-
-	if (reg_addr >= SAVAGE_VALID_3D_REG_MIN &&
-	    reg_addr <= SAVAGE_VALID_3D_REG_MAX)
+	if (reg_idx >= SAVAGE_VALID_3D_REG_MIN &&
+	    reg_idx <= SAVAGE_VALID_3D_REG_MAX)
 		return true;
 
-	if (reg_addr >= SAVAGE_VALID_2D_REG_MIN &&
-	    reg_addr <= SAVAGE_VALID_2D_REG_MAX)
+	if (reg_idx >= SAVAGE_VALID_2D_REG_MIN &&
+	    reg_idx <= SAVAGE_VALID_2D_REG_MAX)
 		return true;
 
 	return false;
@@ -55,10 +49,6 @@ savage_reloc_type_valid(uint32_t reloc_type)
 	}
 }
 
-/*
- * Validate userspace packet stream + relocation table before hardware emission.
- * Returns 0 on success or EINVAL on any malformed packet/register/relocation.
- */
 int
 savage_cmdbuf_validate(const uint32_t *cmd, uint32_t cmd_dwords,
     const struct drm_savage_kms_reloc *relocs, uint32_t reloc_count)
@@ -74,7 +64,6 @@ savage_cmdbuf_validate(const uint32_t *cmd, uint32_t cmd_dwords,
 	if (reloc_count > 0 && relocs == NULL)
 		return EINVAL;
 
-	/* Validate every packet sequentially */
 	while (pos < cmd_dwords) {
 		uint32_t hdr = cmd[pos++];
 		uint32_t op = SAVAGE_PKT_GET_OP(hdr);
@@ -95,7 +84,6 @@ savage_cmdbuf_validate(const uint32_t *cmd, uint32_t cmd_dwords,
 			uint32_t reg_base;
 			uint32_t num_regs;
 
-			/* Need reg_base + at least 1 value, max 32 contiguous regs */
 			if (count < 2 || count > 33)
 				return EINVAL;
 
@@ -103,7 +91,7 @@ savage_cmdbuf_validate(const uint32_t *cmd, uint32_t cmd_dwords,
 			num_regs = count - 1u;
 
 			for (i = 0; i < num_regs; i++) {
-				if (!savage_reg_allowed(reg_base + i * 4u))
+				if (!savage_reg_allowed(reg_base + i))
 					return EINVAL;
 			}
 			break;
@@ -111,19 +99,16 @@ savage_cmdbuf_validate(const uint32_t *cmd, uint32_t cmd_dwords,
 
 		case SAVAGE_PKT_DRAW_PRIM: {
 			uint32_t prim_type = flags & 0x0fu;
-			uint32_t vert_dwords;
 			uint32_t num_verts;
 
 			if (prim_type > SAVAGE_PRIM_TRIFAN)
 				return EINVAL;
 
-			/* Must contain at least 3 vertices (10 dwords each) */
 			if (count == 0 || (count % SAVAGE_VERTEX_DWORDS) != 0)
 				return EINVAL;
 
-			vert_dwords = count;
-			num_verts = vert_dwords / SAVAGE_VERTEX_DWORDS;
-			if (num_verts < 3)
+			num_verts = count / SAVAGE_VERTEX_DWORDS;
+			if (num_verts < 3 || num_verts > 255)
 				return EINVAL;
 			if (prim_type == SAVAGE_PRIM_TRILIST && (num_verts % 3u) != 0)
 				return EINVAL;
@@ -147,7 +132,6 @@ savage_cmdbuf_validate(const uint32_t *cmd, uint32_t cmd_dwords,
 		pos += count;
 	}
 
-	/* Validate relocation entries */
 	for (i = 0; i < reloc_count; i++) {
 		if (relocs[i].target_handle == 0)
 			return EINVAL;

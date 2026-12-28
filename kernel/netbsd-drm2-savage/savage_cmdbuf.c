@@ -44,16 +44,23 @@ savage_apply_relocs(struct drm_file *file, uint32_t *cmd, uint32_t cmd_dwords,
 
 		switch (relocs[i].reloc_type) {
 		case SAVAGE_RELOC_TYPE_VRAM_OFFSET:
-		case SAVAGE_RELOC_TYPE_DEST_ADDR:
-		case SAVAGE_RELOC_TYPE_ZBUF_ADDR:
-			/* Hardware base address aligned to 2048 bytes on Savage4 */
 			patched = ((uint32_t)gpu_addr & ~0x7ffu) |
 			          (relocs[i].mask & 0x7ffu);
 			break;
+		case SAVAGE_RELOC_TYPE_DEST_ADDR:
+			/* savageRegDestCtrl: bits 21:8 = (vram_offset >> 11) (2 KiB aligned) */
+			patched = (relocs[i].mask & ~(0x3fffu << 8)) |
+			          ((((uint32_t)gpu_addr >> 11) & 0x3fffu) << 8);
+			break;
+		case SAVAGE_RELOC_TYPE_ZBUF_ADDR:
+			/* savageRegZBufOffset: bits 13:0 = (vram_offset >> 11) (2 KiB aligned) */
+			patched = (relocs[i].mask & ~0x3fffu) |
+			          (((uint32_t)gpu_addr >> 11) & 0x3fffu);
+			break;
 		case SAVAGE_RELOC_TYPE_TEX_ADDR:
-			/* Texture base address + tile/AGP flags in low bits */
-			patched = ((uint32_t)gpu_addr & ~0x7ffu) |
-			          (relocs[i].mask & 0x7ffu);
+			/* savageRegTexAddr: bits 31:3 = (vram_offset >> 3), bits 1:0 = mem type */
+			patched = ((uint32_t)gpu_addr & ~0x7u) |
+			          (relocs[i].mask & 0x7u);
 			break;
 		case SAVAGE_RELOC_TYPE_BD_ADDR:
 			/* Bitmap Descriptor offset shifted right by 3 bytes */
@@ -91,14 +98,14 @@ savage_emit_cmdbuf_bci(struct savage_drm_device *sdev, const uint32_t *cmd,
 			ret = savage_bci_wait_fifo(sdev, 1);
 			if (ret != 0)
 				return ret;
-			savage_bci_write_dword(sdev, BCI_CMD_NOP);
+			savage_bci_write_dword(sdev, BCI_CMD_2D_NOP);
 			break;
 
 		case SAVAGE_PKT_WAIT_IDLE:
 			ret = savage_bci_wait_fifo(sdev, 1);
 			if (ret != 0)
 				return ret;
-			savage_bci_write_dword(sdev, BCI_CMD_NOP | BCI_CMD_WAIT_ALL);
+			savage_bci_write_dword(sdev, BCI_CMD_WAIT | BCI_CMD_WAIT_ALL);
 			break;
 
 		case SAVAGE_PKT_SET_REG: {
@@ -134,7 +141,7 @@ savage_emit_cmdbuf_bci(struct savage_drm_device *sdev, const uint32_t *cmd,
 			if (ret != 0)
 				return ret;
 			savage_bci_write_dword(sdev,
-			    BCI_CMD_DRAW_PRIM | bci_prim | (num_verts & 0xffu));
+			    savage_bci_draw_prim_hdr(bci_prim, num_verts));
 
 			for (i = 0; i < count; i += SAVAGE_VERTEX_DWORDS) {
 				uint32_t j;

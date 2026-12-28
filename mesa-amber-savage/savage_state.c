@@ -69,12 +69,15 @@ savage_update_zbuf_state(struct savage_context *sctx)
 	struct gl_context *ctx = &sctx->glCtx;
 	uint32_t ctrl = 0;
 
+	/*
+	 * Exact savageRegZBufCtrl_s4 layout (Mesa 7.11.2 savage_3d_reg.h):
+	 *   bits 2:0 = zCmpFunc
+	 *   bit  5   = zBufEn
+	 */
 	if (ctx->Depth.Test) {
-		ctrl |= (1u << 0); /* Z-buffer test enable */
-		ctrl |= (savage_translate_compare_func(ctx->Depth.Func) << 1);
+		ctrl |= (savage_translate_compare_func(ctx->Depth.Func) & 0x7u);
+		ctrl |= (1u << 5); /* zBufEn */
 	}
-	if (ctx->Depth.Mask)
-		ctrl |= (1u << 4); /* Z-write enable */
 
 	sctx->hw_state.zbuf_ctrl = ctrl;
 }
@@ -88,26 +91,48 @@ savage_update_draw_state(struct savage_context *sctx)
 	uint32_t dc0 = 0;
 	uint32_t dc1 = 0;
 
+	/*
+	 * Exact savageRegDrawLocalCtrl layout (Mesa 7.11.2 savage_3d_reg.h):
+	 *   bits 2:0 = dstAlphaMode, bit 8 = dstAlphaModeHighBit
+	 *   bits 6:4 = srcAlphaMode, bit 9 = srcAlphaModeHighBit
+	 *   bit 26   = drawUpdateEn
+	 *   bit 27   = zUpdateEn
+	 *   bit 28   = flatShadeEn
+	 *   bit 29   = specShadeEn
+	 */
+	local |= (1u << 26); /* drawUpdateEn */
+	if (ctx->Depth.Test && ctx->Depth.Mask)
+		local |= (1u << 27); /* zUpdateEn */
+	if (ctx->Light.ShadeModel == GL_FLAT)
+		local |= (1u << 28); /* flatShadeEn */
+
 	if (ctx->Color.BlendEnabled) {
 		uint32_t src = savage_translate_blend_factor(ctx->Color.Blend[0].SrcRGB);
 		uint32_t dst = savage_translate_blend_factor(ctx->Color.Blend[0].DstRGB);
-		local |= (src << 8) | (dst << 12) | (1u << 7);
+		local |= (dst & 0x7u) | (((dst >> 3) & 0x1u) << 8);
+		local |= ((src & 0x7u) << 4) | (((src >> 3) & 0x1u) << 9);
+	} else {
+		/* src=ONE (1), dst=ZERO (0) */
+		local |= (1u << 4);
 	}
 
-	if (ctx->Polygon.CullFlag) {
-		if (ctx->Polygon.CullFaceMode == GL_BACK)
-			local |= (1u << 2);
-		else if (ctx->Polygon.CullFaceMode == GL_FRONT)
-			local |= (2u << 2);
-	}
-
-	if (ctx->Light.ShadeModel == GL_SMOOTH)
-		local |= (1u << 0); /* Gouraud shading */
-
+	/*
+	 * Exact savageRegDrawCtrl0 / DrawCtrl1 layout (savage_3d_reg.h):
+	 *   DrawCtrl0: bits 10:0 = scissorXStart, bits 23:12 = scissorYStart
+	 *   DrawCtrl1: bits 10:0 = scissorXEnd, bits 23:12 = scissorYEnd,
+	 *              bit 24 = ditherEn, bits 27:26 = cullMode (1=None,2=CW,3=CCW)
+	 */
 	if (ctx->Color.DitherFlag)
-		dc0 |= (1u << 26);
+		dc1 |= (1u << 24); /* ditherEn */
 
-	/* Hardware scissor / viewport clip box */
+	if (!ctx->Polygon.CullFlag) {
+		dc1 |= (1u << 26); /* BCM_None */
+	} else if (ctx->Polygon.CullFaceMode == GL_BACK) {
+		dc1 |= (2u << 26); /* BCM_CW */
+	} else {
+		dc1 |= (3u << 26); /* BCM_CCW */
+	}
+
 	if (fb != NULL) {
 		uint32_t xmin = (uint32_t)fb->_Xmin;
 		uint32_t xmax = (uint32_t)(fb->_Xmax > 0 ? fb->_Xmax - 1 : 0);
@@ -116,8 +141,8 @@ savage_update_draw_state(struct savage_context *sctx)
 		if (ymax > 0)
 			ymax--;
 
-		dc0 |= (ymin & 0x7ffu) | ((xmin & 0x7ffu) << 11);
-		dc1 |= (ymax & 0x7ffu) | ((xmax & 0x7ffu) << 11);
+		dc0 |= (xmin & 0x7ffu) | ((ymin & 0xfffu) << 12);
+		dc1 |= (xmax & 0x7ffu) | ((ymax & 0xfffu) << 12);
 	}
 
 	sctx->hw_state.draw_local_ctrl = local;
@@ -131,11 +156,13 @@ savage_update_fog_state(struct savage_context *sctx)
 	struct gl_context *ctx = &sctx->glCtx;
 	uint32_t ctrl = 0;
 
+	/* Exact savageRegFogCtrl: bits 23:0 = RGB, bit 28 = fogEn, bit 29 = fogMode (1=vertex) */
 	if (ctx->Fog.Enabled) {
 		uint8_t r = (uint8_t)(CLAMP(ctx->Fog.Color[0], 0.0f, 1.0f) * 255.0f);
 		uint8_t g = (uint8_t)(CLAMP(ctx->Fog.Color[1], 0.0f, 1.0f) * 255.0f);
 		uint8_t b = (uint8_t)(CLAMP(ctx->Fog.Color[2], 0.0f, 1.0f) * 255.0f);
-		ctrl = (1u << 24) | ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
+		ctrl = (1u << 28) | (1u << 29) |
+		       ((uint32_t)r << 16) | ((uint32_t)g << 8) | b;
 	}
 	sctx->hw_state.fog_ctrl = ctrl;
 }
@@ -181,18 +208,26 @@ savage_emit_hw_state(struct savage_context *sctx)
 
 		if (crb != NULL && savage_renderbuffer(crb)->bo != NULL) {
 			struct savage_renderbuffer *srb = savage_renderbuffer(crb);
-			uint32_t dest_ctrl = (srb->pitch / srb->cpp) & 0x7ffu;
-			if (srb->cpp == 4)
-				dest_ctrl |= (1u << 16); /* 32-bit ARGB8888 */
-			(void)savage_batch_emit_reg(batch, SAVAGE_REG_DESTCTRL, dest_ctrl);
-			(void)savage_batch_emit_reg_reloc(batch, SAVAGE_REG_DESTADDR,
-			    srb->bo, 0, SAVAGE_RELOC_TYPE_DEST_ADDR, 0);
+			/*
+			 * savageRegDestCtrl (0x34) combines dstWidthInTile [6:0],
+			 * VRAM 2KiB offset [21:8] (patched by kernel), and dstPixFmt [31].
+			 */
+			uint32_t tiles = ((srb->pitch / 64u) & 0x7fu);
+			uint32_t mask = tiles | ((srb->cpp == 4) ? (1u << 31) : 0u);
+			(void)savage_batch_emit_reg_reloc(batch, SAVAGE_REG_DESTCTRL,
+			    srb->bo, 0, SAVAGE_RELOC_TYPE_DEST_ADDR, mask);
 		}
 
 		if (zrb != NULL && savage_renderbuffer(zrb)->bo != NULL) {
 			struct savage_renderbuffer *szb = savage_renderbuffer(zrb);
+			/*
+			 * savageRegZBufOffset (0x33) combines VRAM 2KiB offset [13:0]
+			 * (patched by kernel), zBufWidthInTiles [30:25], zDepthSelect [31].
+			 */
+			uint32_t ztiles = ((szb->pitch / 64u) & 0x3fu) << 25;
+			uint32_t zmask = ztiles | ((szb->cpp == 4) ? (1u << 31) : 0u);
 			(void)savage_batch_emit_reg_reloc(batch, SAVAGE_REG_ZBUFADDR,
-			    szb->bo, 0, SAVAGE_RELOC_TYPE_ZBUF_ADDR, 0);
+			    szb->bo, 0, SAVAGE_RELOC_TYPE_ZBUF_ADDR, zmask);
 		}
 
 		(void)savage_batch_emit_reg(batch, SAVAGE_REG_ZWATERMARKS,

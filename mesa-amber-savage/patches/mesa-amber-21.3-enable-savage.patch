@@ -1,26 +1,3 @@
-diff --git a/include/pci_ids/pci_id_driver_map.h b/include/pci_ids/pci_id_driver_map.h
-index 0000000..1111111 100644
---- a/include/pci_ids/pci_id_driver_map.h
-+++ b/include/pci_ids/pci_id_driver_map.h
-@@ -60,6 +60,12 @@ static const int r200_chip_ids[] = {
- #undef CHIPSET
- };
- 
-+static const int savage_chip_ids[] = {
-+#define CHIPSET(chip, name, family) chip,
-+#include "pci_ids/savage_pci_ids.h"
-+#undef CHIPSET
-+};
-+
- static const struct {
-    int vendor_id;
-    const char *driver;
-@@ -70,6 +76,7 @@ static const struct {
-    { 0x1002, "r200", r200_chip_ids, ARRAY_SIZE(r200_chip_ids) },
-    { 0x10de, "nouveau_vieux", NULL, -1 },
-+   { 0x5333, "savage", savage_chip_ids, ARRAY_SIZE(savage_chip_ids) },
-    { 0x0000, NULL, NULL, 0 },
- };
 diff --git a/include/pci_ids/savage_pci_ids.h b/include/pci_ids/savage_pci_ids.h
 new file mode 100644
 index 0000000..2222222
@@ -45,38 +22,69 @@ index 0000000..2222222
 +CHIPSET(0x8c2f, SUPERSAVAGE,   "S3 SuperSavage/IXC 64 DDR")
 +CHIPSET(0x8d01, TWISTER,       "S3 Twister")
 +CHIPSET(0x8d02, TWISTER_K,     "S3 Twister K")
+diff --git a/meson.build b/meson.build
+index 1111111..2222222 100644
+--- a/meson.build
++++ b/meson.build
+@@ -206,6 +206,7 @@ with_dri_i965 = dri_drivers.contains('i965')
+ with_dri_r100 = dri_drivers.contains('r100')
+ with_dri_r200 = dri_drivers.contains('r200')
+ with_dri_nouveau = dri_drivers.contains('nouveau')
++with_dri_savage = dri_drivers.contains('savage')
+ 
+ with_dri = dri_drivers.length() != 0
+ 
 diff --git a/meson_options.txt b/meson_options.txt
-index 0000000..3333333 100644
+index 1111111..2222222 100644
 --- a/meson_options.txt
 +++ b/meson_options.txt
-@@ -60,7 +60,7 @@ option(
+@@ -55,7 +55,7 @@ option(
    'dri-drivers',
    type : 'array',
    value : ['auto'],
--  choices : ['auto', 'i915', 'i965', 'r100', 'r200', 'nouveau', 'swrast'],
-+  choices : ['auto', 'i915', 'i965', 'r100', 'r200', 'nouveau', 'savage', 'swrast'],
-   description : 'List of dri drivers to build.'
+-  choices : ['auto', 'i915', 'i965', 'r100', 'r200', 'nouveau'],
++  choices : ['auto', 'i915', 'i965', 'r100', 'r200', 'nouveau', 'savage'],
+   description : 'List of dri drivers to build. If this is set to auto all drivers applicable to the target OS/architecture will be built'
  )
-diff --git a/meson.build b/meson.build
-index 0000000..4444444 100644
---- a/meson.build
-+++ b/meson.build
-@@ -175,6 +175,7 @@ with_dri_r100 = _dri_drivers.contains('r100')
- with_dri_r200 = _dri_drivers.contains('r200')
- with_dri_nouveau = _dri_drivers.contains('nouveau')
-+with_dri_savage = _dri_drivers.contains('savage')
- with_dri_swrast = _dri_drivers.contains('swrast')
+ option(
+diff --git a/src/loader/pci_id_driver_map.h b/src/loader/pci_id_driver_map.h
+index 1111111..2222222 100644
+--- a/src/loader/pci_id_driver_map.h
++++ b/src/loader/pci_id_driver_map.h
+@@ -66,6 +66,12 @@ static const int vmwgfx_chip_ids[] = {
+ #undef CHIPSET
+ };
+ 
++static const int savage_chip_ids[] = {
++#define CHIPSET(chip, name, family) chip,
++#include "pci_ids/savage_pci_ids.h"
++#undef CHIPSET
++};
++
+ bool is_nouveau_vieux(int fd);
+ bool is_kernel_i915(int fd);
+ 
+@@ -91,6 +97,7 @@ static const struct {
+    { 0x10de, "nouveau", NULL, -1, },
+    { 0x1af4, "virtio_gpu", virtio_gpu_chip_ids, ARRAY_SIZE(virtio_gpu_chip_ids) },
+    { 0x15ad, "vmwgfx", vmwgfx_chip_ids, ARRAY_SIZE(vmwgfx_chip_ids) },
++   { 0x5333, "savage", savage_chip_ids, ARRAY_SIZE(savage_chip_ids) },
+ };
+ 
+ #endif /* _PCI_ID_DRIVER_MAP_H_ */
 diff --git a/src/mesa/drivers/dri/meson.build b/src/mesa/drivers/dri/meson.build
-index 0000000..5555555 100644
+index 1111111..2222222 100644
 --- a/src/mesa/drivers/dri/meson.build
 +++ b/src/mesa/drivers/dri/meson.build
-@@ -35,6 +35,9 @@ endif
- if with_dri_nouveau
-   subdir('nouveau')
+@@ -47,6 +47,11 @@ if with_dri_nouveau
+   _dri_drivers += libnouveau_vieux
+   _dri_link += 'nouveau_vieux_dri.so'
  endif
 +if with_dri_savage
 +  subdir('savage')
++  _dri_drivers += libsavage
++  _dri_link += 'savage_dri.so'
 +endif
- if with_dri_swrast
-   subdir('swrast')
- endif
+ 
+ if _dri_drivers != []
+   libmesa_dri_drivers = shared_library(

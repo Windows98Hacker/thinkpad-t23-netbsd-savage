@@ -17,8 +17,8 @@ files_savage = files(
   'savage_tris.c',
 )
 
-libsavage_dri = static_library(
-  'savage_dri',
+libsavage = static_library(
+  'savage',
   files_savage,
   include_directories : [
     inc_include,
@@ -26,21 +26,16 @@ libsavage_dri = static_library(
     inc_mapi,
     inc_mesa,
     inc_dri_common,
+    inc_util,
     include_directories('include'),
   ],
   c_args : [
-    c_vis_args,
     '-DSAVAGE_AMBER_DRI2=1',
   ],
   dependencies : [
     dep_libdrm,
     idep_mesautil,
-    idep_nir_headers,
     idep_xmlconfig,
   ],
   gnu_symbol_visibility : 'hidden',
 )
-
-dri_drivers += libsavage_dri
-dri_sym_config.set('savage', 'savage')
-dri_link += 'savage_dri.so'

@@ -14,14 +14,7 @@
 
 #include "savage_context.h"
 
-/* S3 Savage4 / SuperSavage hardware texture format codes */
-#define SAVAGE_TEXFMT_RGB565     0u
-#define SAVAGE_TEXFMT_ARGB1555   1u
-#define SAVAGE_TEXFMT_ARGB4444   2u
-#define SAVAGE_TEXFMT_ARGB8888   3u
-#define SAVAGE_TEXFMT_DXT1       4u  /* S3TC BC1 - Unreal Gold S3TC pack! */
-#define SAVAGE_TEXFMT_DXT3       5u  /* S3TC BC2 */
-#define SAVAGE_TEXFMT_DXT5       6u  /* S3TC BC3 */
+/* Exact Savage4/SuperSavage texture format codes are defined in savage_bci.h */
 
 static struct gl_texture_object *
 savage_new_texture_object(struct gl_context *ctx, GLuint name, GLenum target)
@@ -85,9 +78,9 @@ savage_hw_tex_format(mesa_format fmt)
 	case MESA_FORMAT_B5G5R5A1_UNORM: return SAVAGE_TEXFMT_ARGB1555;
 	case MESA_FORMAT_B4G4R4A4_UNORM: return SAVAGE_TEXFMT_ARGB4444;
 	case MESA_FORMAT_RGB_DXT1:
-	case MESA_FORMAT_RGBA_DXT1:      return SAVAGE_TEXFMT_DXT1;
-	case MESA_FORMAT_RGBA_DXT3:      return SAVAGE_TEXFMT_DXT3;
-	case MESA_FORMAT_RGBA_DXT5:      return SAVAGE_TEXFMT_DXT5;
+	case MESA_FORMAT_RGBA_DXT1:      return SAVAGE_TEXFMT_S3TC_DXT1;
+	case MESA_FORMAT_RGBA_DXT3:      return SAVAGE_TEXFMT_S3TC_DXT3;
+	case MESA_FORMAT_RGBA_DXT5:      return SAVAGE_TEXFMT_S3TC_DXT5;
 	default:                         return SAVAGE_TEXFMT_ARGB8888;
 	}
 }
@@ -144,6 +137,8 @@ savage_validate_textures(struct gl_context *ctx)
 
 		if (obj == NULL || !unit->_Current) {
 			(void)savage_batch_emit_reg(&sctx->batch, reg_ctrl, 0);
+			(void)savage_batch_emit_reg(&sctx->batch, reg_blend,
+			    (u == 0) ? SAVAGE_TBC_NOTEX_TMU0 : SAVAGE_TBC_NOTEX_TMU1);
 			continue;
 		}
 
@@ -156,17 +151,29 @@ savage_validate_textures(struct gl_context *ctx)
 			continue;
 		}
 
-		uint32_t ctrl = (1u << 0) | /* Enable TMU */
-		                ((stex->width_log2 & 0xfu) << 4) |
-		                ((stex->height_log2 & 0xfu) << 8);
+		/*
+		 * Exact savageRegTexDescr_s4 layout (Mesa 7.11.2 savage_3d_reg.h):
+		 *   TMU0: width[3:0], height[7:4], fmt[11:8], en=bit 25
+		 *   TMU1: width[15:12], height[19:16], fmt[23:20], en=bit 26
+		 */
+		if (u == 0) {
+			tex_descr |= (stex->width_log2 & 0xfu) |
+			             ((stex->height_log2 & 0xfu) << 4) |
+			             ((stex->hw_format & 0xfu) << 8) |
+			             (1u << 25);
+		} else {
+			tex_descr |= ((stex->width_log2 & 0xfu) << 12) |
+			             ((stex->height_log2 & 0xfu) << 16) |
+			             ((stex->hw_format & 0xfu) << 20) |
+			             (1u << 26);
+		}
 
-		tex_descr |= (1u << u) | ((stex->hw_format & 0x7u) << (8 + u * 4));
-
-		(void)savage_batch_emit_reg(&sctx->batch, reg_ctrl, ctrl);
+		/* Bilinear filter (TFM_Bilin = 1) + wrap u/v (TAM_Wrap = 0) */
+		(void)savage_batch_emit_reg(&sctx->batch, reg_ctrl, 0x00000001u);
 		(void)savage_batch_emit_reg_reloc(&sctx->batch, reg_addr,
 		    stex->bo, 0, SAVAGE_RELOC_TYPE_TEX_ADDR, 0);
-		/* Default modulate combine (base * lightmap in Unreal Gold) */
-		(void)savage_batch_emit_reg(&sctx->batch, reg_blend, 0x00000001u);
+		(void)savage_batch_emit_reg(&sctx->batch, reg_blend,
+		    (u == 0) ? SAVAGE_TBC_MODULATE_TMU0 : SAVAGE_TBC_MODULATE_TMU1);
 	}
 
 	(void)savage_batch_emit_reg(&sctx->batch, SAVAGE_REG_TEXDESCR, tex_descr);

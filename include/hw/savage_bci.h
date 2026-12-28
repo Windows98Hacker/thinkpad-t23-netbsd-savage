@@ -2,9 +2,8 @@
 /*
  * S3 Savage4 / SuperSavage Burst Command Interface (BCI) packet encoding.
  *
- * Used by both:
- *   - Mesa Amber 21.3 savage driver (building validated command batches)
- *   - NetBSD savagedrmkms kernel validator & BCI emitter
+ * Hardware opcodes and bitfields verified directly against upstream:
+ *   Mesa 7.11.2 src/mesa/drivers/dri/savage/savage_bci.h
  */
 
 #ifndef _SAVAGE_BCI_H_
@@ -13,39 +12,67 @@
 #include <stdint.h>
 
 /*
- * BCI Command Type opcodes (bits 31:29 of command header dword)
+ * Raw Hardware BCI Command opcodes (bits 31:27 = 5-bit Command enum)
+ * Verified against Mesa 7.11.2 savage_bci.h:
+ *   CMD_2D_NOP          = 0x08 -> 0x40000000
+ *   CMD_2D_RCT          = 0x09 -> 0x48000000
+ *   CMD_DrawPrim        = 0x10 -> 0x80000000
+ *   CMD_DrawIdxPrim     = 0x11 -> 0x88000000
+ *   CMD_SetRegister     = 0x12 -> 0x90000000 (+ highEn|lowEn = 0x96000000)
+ *   CMD_UpdateShadowStat= 0x13 -> 0x98000000
+ *   CMD_Wait            = 0x18 -> 0xc0000000
  */
-#define BCI_CMD_TYPE_MASK              0xe0000000u
-#define BCI_CMD_NOP                    0x40000000u
-#define BCI_CMD_SET_REGISTER           0x96000000u
-#define BCI_CMD_RECT                   0x48000000u
-#define BCI_CMD_RECT_XP                0x01000000u  /* Left-to-right */
-#define BCI_CMD_RECT_YP                0x02000000u  /* Top-to-bottom */
-#define BCI_CMD_SRC_SOLID              0x00000000u
-#define BCI_CMD_SRC_SSTREAM            0x00040000u
-#define BCI_CMD_DEST_PBD               0x00000000u
-#define BCI_CMD_DEST_SBD               0x00000400u
-#define BCI_CMD_CLIP_NEW               0x00006000u
+#define BCI_CMD_2D_NOP                 (0x08u << 27)
+#define BCI_CMD_RECT                   (0x09u << 27)
+#define BCI_CMD_DRAW_PRIM              (0x10u << 27)
+#define BCI_CMD_DRAW_IDX_PRIM          (0x11u << 27)
+#define BCI_CMD_SET_REGISTER           ((0x12u << 27) | (1u << 26) | (1u << 25))
+#define BCI_CMD_UPDATE_SHADOW          (0x13u << 27)
+#define BCI_CMD_WAIT                   (0x18u << 27)
+
+/* CMD_2D_RCT flags (Reg_2D in savage_bci.h) */
+#define BCI_CMD_RECT_XP                (1u << 24)
+#define BCI_CMD_RECT_YP                (1u << 25)
 #define BCI_CMD_ROP_SHIFT              16u
+#define BCI_CMD_COLOR_SPECIFIED        (1u << 15)
+#define BCI_CMD_DEST_PBD               (0x00u << 10)
+#define BCI_CMD_SRC_SOLID              (0x00u << 5)
+#define BCI_CMD_SRC_SSTREAM            (0x02u << 5)
 
-/* 3D Primitive draw opcodes (Savage4 / SuperSavage BCI) */
-#define BCI_CMD_DRAW_PRIM              0xc0000000u
-#define BCI_CMD_DRAW_TRILIST           0x00000000u
-#define BCI_CMD_DRAW_TRISTRIP          0x02000000u
-#define BCI_CMD_DRAW_TRIFAN            0x04000000u
-#define BCI_CMD_DRAW_SKIPFLAGS_SHIFT   8u
+/* CMD_DrawPrim type bits (bits 26:25) & vertCnt (bits 23:16) */
+#define BCI_CMD_DRAW_TRILIST           (0x0u << 25)
+#define BCI_CMD_DRAW_TRISTRIP          (0x1u << 25)
+#define BCI_CMD_DRAW_TRIFAN            (0x2u << 25)
+#define BCI_CMD_DRAW_VERTCNT_SHIFT     16u
 
-/* Wait / Sync flags in BCI_CMD_NOP */
-#define BCI_CMD_WAIT_2D                (1u << 16)
-#define BCI_CMD_WAIT_3D                (1u << 17)
-#define BCI_CMD_WAIT_ALL               (BCI_CMD_WAIT_2D | BCI_CMD_WAIT_3D)
+/* CMD_Wait flags (Reg_Wait in savage_bci.h: e3d=bit 16, e2d=bit 17) */
+#define BCI_CMD_WAIT_3D                (1u << 16)
+#define BCI_CMD_WAIT_2D                (1u << 17)
+#define BCI_CMD_WAIT_ALL               (BCI_CMD_WAIT_3D | BCI_CMD_WAIT_2D)
+
+/* Verified Savage4 / SuperSavage TexFmt enum (savage_bci.h) */
+#define SAVAGE_TEXFMT_S3TC_DXT1        0u  /* TFT_S3TC4Bit */
+#define SAVAGE_TEXFMT_ARGB8888         3u  /* TFT_ARGB8888 */
+#define SAVAGE_TEXFMT_ARGB1555         4u  /* TFT_ARGB1555 */
+#define SAVAGE_TEXFMT_ARGB4444         5u  /* TFT_ARGB4444 */
+#define SAVAGE_TEXFMT_RGB565           6u  /* TFT_RGB565 */
+#define SAVAGE_TEXFMT_S3TC_DXT3        8u  /* TFT_S3TC4A4Bit */
+#define SAVAGE_TEXFMT_S3TC_DXT5        9u  /* TFT_S3TC4CA4Bit */
+
+/* Verified Savage4 / SuperSavage TexBlendCtrl presets (savage_bci.h) */
+#define SAVAGE_TBC_MODULATE_TMU0       0x00850011u  /* TBC_Modul */
+#define SAVAGE_TBC_MODULATE_ALPHA_TMU0 0x00110011u  /* TBC_ModulAlpha */
+#define SAVAGE_TBC_DECAL_TMU0          0x00850410u  /* TBC_Decal */
+#define SAVAGE_TBC_NOTEX_TMU0          0x00850405u  /* TBC_NoTexMap */
+#define SAVAGE_TBC_MODULATE_TMU1       0x00870013u  /* TBC_Modul1 (Unreal lightmap) */
+#define SAVAGE_TBC_MODULATE_ALPHA_TMU1 0x00130013u  /* TBC_ModulAlpha1 */
+#define SAVAGE_TBC_NOTEX_TMU1          0x00870407u  /* TBC_NoTexMap1 */
 
 /*
  * Software-defined packet header used inside DRM_IOCTL_SAVAGE_KMS_CMDBUF_SUBMIT
  * so the kernel validator can unambiguously parse every packet in userspace
  * command buffers before emitting raw BCI dwords to hardware.
  *
- * Each submitted packet starts with a 32-bit header:
  *   bits 31:24 = packet opcode (SAVAGE_PKT_*)
  *   bits 23:16 = flags / sub-opcode
  *   bits 15:0  = payload dword count (excluding header)
@@ -54,12 +81,12 @@
 #define SAVAGE_PKT_FLAGS_SHIFT         16u
 #define SAVAGE_PKT_COUNT_MASK          0x0000ffffu
 
-#define SAVAGE_PKT_NOP                 0x00u  /* No-op / optional wait flags */
-#define SAVAGE_PKT_SET_REG             0x01u  /* payload[0]=reg_addr, payload[1..N]=vals */
-#define SAVAGE_PKT_DRAW_PRIM           0x02u  /* payload[0]=prim_type|vtx_fmt, [1..N]=verts */
+#define SAVAGE_PKT_NOP                 0x00u
+#define SAVAGE_PKT_SET_REG             0x01u  /* payload[0]=BCI reg idx, [1..N]=vals */
+#define SAVAGE_PKT_DRAW_PRIM           0x02u  /* payload[0..N-1]=savage_hw_vertex[] */
 #define SAVAGE_PKT_FILL_RECT           0x03u  /* 2D hardware solid fill (clear) */
-#define SAVAGE_PKT_BLIT_RECT           0x04u  /* 2D hardware copy blit (SwapBuffers) */
-#define SAVAGE_PKT_WAIT_IDLE           0x05u  /* Wait for 2D/3D engine idle */
+#define SAVAGE_PKT_BLIT_RECT           0x04u  /* 2D hardware copy blit */
+#define SAVAGE_PKT_WAIT_IDLE           0x05u  /* Emit BCI CMD_Wait 2D+3D */
 
 #define SAVAGE_PKT_HDR(op, flags, count) \
 	((((uint32_t)(op) & 0xffu) << SAVAGE_PKT_OP_SHIFT) | \
@@ -72,20 +99,19 @@
 
 /*
  * Savage4 / SuperSavage hardware vertex format (10 dwords = 40 bytes per vertex)
- * Matches full 2-TMU lit textured vertex used by Unreal Engine 1 OpenGLDrv
- * (base texture + lightmap multitexture + fog in specular alpha).
+ * All skip flags = 0 (X, Y, Z, W, Cd, Cs, U0, V0, U1, V1 present).
  */
 struct savage_hw_vertex {
-	float    x;         /* Screen-space X */
-	float    y;         /* Screen-space Y */
-	float    z;         /* Screen-space Z [0..1] */
-	float    rhw;       /* Reciprocal homogeneous W (1/W) */
-	uint32_t color;     /* ARGB8888 diffuse */
-	uint32_t specular;  /* Specular RGB + Fog factor in alpha */
-	float    u0;        /* TMU0 S coordinate */
-	float    v0;        /* TMU0 T coordinate */
-	float    u1;        /* TMU1 S coordinate (Unreal lightmap) */
-	float    v1;        /* TMU1 T coordinate (Unreal lightmap) */
+	float    x;
+	float    y;
+	float    z;
+	float    rhw;
+	uint32_t color;
+	uint32_t specular;
+	float    u0;
+	float    v0;
+	float    u1;
+	float    v1;
 };
 
 #define SAVAGE_VERTEX_DWORDS           10u
@@ -95,25 +121,32 @@ struct savage_hw_vertex {
 #define SAVAGE_PRIM_TRISTRIP           1u
 #define SAVAGE_PRIM_TRIFAN             2u
 
-/* Maximum command buffer size per submit ioctl (64 KiB = 16384 dwords) */
 #define SAVAGE_MAX_CMDBUF_DWORDS       16384u
 #define SAVAGE_MAX_RELOCS              1024u
 
-/* BCI_SET_REGISTER raw hardware header builder */
+/*
+ * Exact Savage4/SuperSavage Reg_SetRegister header builder (savage_bci.h):
+ *   bits 31:27 = 0x12 (CMD_SetRegister)
+ *   bit  26    = 1 (highEn)
+ *   bit  25    = 1 (lowEn)
+ *   bits 23:16 = regCnt (1..255)
+ *   bits  7:0  = startRegIdx (8-bit CtrlRegIdx, e.g. 0x1e..0x39)
+ */
 static inline uint32_t
-savage_bci_set_reg_hdr(uint32_t reg_addr, uint32_t count)
+savage_bci_set_reg_hdr(uint32_t start_reg_idx, uint32_t reg_count)
 {
-	/*
-	 * Savage4 BCI_CMD_SET_REGISTER encodes:
-	 *   bits 31:24 = 0x96
-	 *   bits 23:16 = count (1..255)
-	 *   bits 15:0  = register offset relative to 0x48c00 (in dwords or byte idx)
-	 * Note: Exact register index encoding for SuperSavage is verified during
-	 * Stage 3 bring-up against Mesa 7.11 savage_bci.h.
-	 */
 	return BCI_CMD_SET_REGISTER |
-	       ((count & 0xffu) << 16) |
-	       ((reg_addr >> 2) & 0xffffu);
+	       ((reg_count & 0xffu) << 16) |
+	       (start_reg_idx & 0xffu);
+}
+
+/* Exact Reg_DrawPrimitive header builder (all 10 vertex components active) */
+static inline uint32_t
+savage_bci_draw_prim_hdr(uint32_t bci_prim_type, uint32_t vert_count)
+{
+	return BCI_CMD_DRAW_PRIM |
+	       bci_prim_type |
+	       ((vert_count & 0xffu) << BCI_CMD_DRAW_VERTCNT_SHIFT);
 }
 
 /* Fill rect payload layout for SAVAGE_PKT_FILL_RECT (6 dwords) */

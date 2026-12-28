@@ -45,16 +45,10 @@ savage_flush_drawable(__DRIdrawable *dPriv)
 	}
 }
 
-static void
-savage_invalidate_drawable(__DRIdrawable *dPriv)
-{
-	dPriv->lastStamp++;
-}
-
 static const __DRI2flushExtension savageFlushExtension = {
-	.base       = { __DRI2_FLUSH, 4 },
+	.base       = { __DRI2_FLUSH, 3 },
 	.flush      = savage_flush_drawable,
-	.invalidate = savage_invalidate_drawable,
+	.invalidate = dri2InvalidateDrawable,
 };
 
 static const __DRIextension *savageScreenExtensions[] = {
@@ -73,6 +67,7 @@ savage_init_configs(struct savage_screen *sscreen)
 	};
 	static const uint8_t depth_bits[]   = { 0, 16, 24 };
 	static const uint8_t stencil_bits[] = { 0,  0,  8 };
+	static const uint8_t msaa_samples[] = { 0 };
 	static const GLenum db_modes[]      = { __DRI_ATTRIB_SWAP_NONE,
 	                                        __DRI_ATTRIB_SWAP_UNDEFINED };
 
@@ -84,7 +79,7 @@ savage_init_configs(struct savage_screen *sscreen)
 		    formats[i],
 		    depth_bits, stencil_bits, ARRAY_SIZE(depth_bits),
 		    db_modes, ARRAY_SIZE(db_modes),
-		    NULL, 0, /* no MSAA on Savage4/SuperSavage */
+		    msaa_samples, ARRAY_SIZE(msaa_samples),
 		    GL_FALSE, GL_FALSE);
 		configs = driConcatConfigs(configs, new_configs);
 	}
@@ -157,9 +152,15 @@ const struct __DriverAPIRec savageDriverAPI = {
 	.UnbindContext   = savage_unbind_context,
 };
 
+static const struct __DRIDriverVtableExtensionRec savage_vtable = {
+	.base   = { __DRI_DRIVER_VTABLE, 1 },
+	.vtable = &savageDriverAPI,
+};
+
 static const __DRIextension *savage_driver_extensions[] = {
 	&driCoreExtension.base,
 	&driDRI2Extension.base,
+	&savage_vtable.base,
 	NULL,
 };
 
